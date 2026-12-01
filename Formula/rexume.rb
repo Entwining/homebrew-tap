@@ -13,8 +13,8 @@ class Rexume < Formula
   end
 
   bottle do
-    root_url "https://github.com/Entwining/homebrew-tap/releases/download/rexume-0.1.32"
-    sha256 cellar: :any_skip_relocation, arm64_sequoia: "be732b812fcd9386ccdda1d911bc0dc9c10f339eb979d174b8a92aab513bbd95"
+    root_url "https://github.com/Entwining/homebrew-tap/releases/download/rexume-0.1.33"
+    sha256 cellar: :any_skip_relocation, arm64_sequoia: "005ee9080e0f8b318d2c2e0924ae206b76805a24e7a3c09ef198768ad7ba8aef"
   end
 
   depends_on "cargo-about" => :build
