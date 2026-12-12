@@ -22,19 +22,26 @@ cask "maskey" do
   # main.go runs the command line when the executable is invoked as mk.
   binary "#{appdir}/Maskey.app/Contents/MacOS/Maskey", target: "mk"
 
-  uninstall launchctl: "io.github.entwining.maskey.service",
-            quit:      "io.github.entwining.maskey"
+  # Maskey is signed ad hoc, so each version has another signing identity and Homebrew
+  # cannot carry the previous one's Gatekeeper approval over. Quarantined, neither the
+  # app nor the Maskey service that launchd restarts after an upgrade can start.
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/Maskey.app"], must_succeed: false
+  end
+
+  # An upgrade runs the uninstall stanza too. The Maskey service stays out of it, so that
+  # the job survives and launchd starts the new version; `mk uninstall` or zap removes it.
+  uninstall quit: "io.github.entwining.maskey"
 
   # Entries live in iCloud Keychain and sync to the user's other Macs, so zap leaves them alone.
-  zap trash: "~/Library/Application Support/io.github.entwining.maskey"
+  zap launchctl: "io.github.entwining.maskey.service",
+      trash:     "~/Library/Application Support/io.github.entwining.maskey"
 
   caveats <<~EOS
-    Maskey is signed ad hoc and not notarized, so Gatekeeper blocks it until you run:
-      xattr -dr com.apple.quarantine #{appdir}/Maskey.app
+    Run `mk setup` once to install the Maskey service, which sandboxed commands,
+    Bitwarden stores, and `mk grant` need. Upgrades keep it.
 
-    Then run `mk setup` to install the Maskey service, which sandboxed commands,
-    Bitwarden stores, and `mk grant` need.
-    Maskey updates itself; set HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS=1 so that
-    `brew upgrade` does not reinstall it, quarantined again.
+    Run `mk uninstall` before `brew uninstall --cask maskey`, which leaves the
+    service in place.
   EOS
 end
