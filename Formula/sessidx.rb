@@ -2,8 +2,8 @@ class Sessidx < Formula
   desc "Index local coding agent session logs for lookup and counts"
   homepage "https://github.com/Entwining/sessidx"
   url "https://github.com/Entwining/sessidx.git",
-      tag:      "v0.0.20",
-      revision: "5d680eb591d110fe50c827567f0e2713ff9fe740"
+      tag:      "v0.0.21",
+      revision: "2039d09a2cdd2477fcaa1dba4b85533161ba0188"
   license "MIT"
 
   livecheck do
@@ -13,8 +13,8 @@ class Sessidx < Formula
   end
 
   bottle do
-    root_url "https://github.com/Entwining/homebrew-tap/releases/download/sessidx-0.0.20"
-    sha256 cellar: :any_skip_relocation, arm64_tahoe: "e65c0799b26aade0244db10ab572107e29054e5e5504049ad37b883038067519"
+    root_url "https://github.com/Entwining/homebrew-tap/releases/download/sessidx-0.0.21"
+    sha256 cellar: :any_skip_relocation, arm64_tahoe: "66665ff1048ff0185ab4687eabbc42223121390a6d089aed0bb61d7767b2feaf"
   end
 
   depends_on "cargo-about" => :build
