@@ -2,8 +2,8 @@ class Sessidx < Formula
   desc "Index local coding agent session logs for lookup and counts"
   homepage "https://github.com/Entwining/sessidx"
   url "https://github.com/Entwining/sessidx.git",
-      tag:      "v0.0.20",
-      revision: "5d680eb591d110fe50c827567f0e2713ff9fe740"
+      tag:      "v0.0.21",
+      revision: "2039d09a2cdd2477fcaa1dba4b85533161ba0188"
   license "MIT"
 
   livecheck do
