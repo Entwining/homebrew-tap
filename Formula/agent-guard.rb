@@ -2,8 +2,8 @@ class AgentGuard < Formula
   desc "Blocks agent filesystem scans and protected credential reads"
   homepage "https://github.com/Entwining/agent-guard"
   url "https://github.com/Entwining/agent-guard.git",
-      tag:      "v0.8.27",
-      revision: "b49345865a1bc7302bce8f7fdf73f07e0b74508e"
+      tag:      "v0.8.28",
+      revision: "4592155421a0bd1387f36ad1bdfaa1faa0637db1"
   license "MIT"
 
   livecheck do
@@ -13,8 +13,8 @@ class AgentGuard < Formula
   end
 
   bottle do
-    root_url "https://github.com/Entwining/homebrew-tap/releases/download/agent-guard-0.8.27"
-    sha256 cellar: :any_skip_relocation, arm64_tahoe: "da239e6cfff584e98dfc3c125bf381fba4dd193743dc109e9a86cfbbcfe50fb0"
+    root_url "https://github.com/Entwining/homebrew-tap/releases/download/agent-guard-0.8.28"
+    sha256 cellar: :any_skip_relocation, arm64_tahoe: "ba55bed5f4d7f16bccfff1ee15cd7549cb0c7e0992aeb8581a6b09fad09b3582"
   end
 
   depends_on "cargo-about" => :build
