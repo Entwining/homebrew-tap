@@ -2,8 +2,8 @@ class Rexume < Formula
   desc "Reopen agent conversations in restored Rex panes and return worker results"
   homepage "https://github.com/Entwining/rexume"
   url "https://github.com/Entwining/rexume.git",
-      tag:      "v0.1.43",
-      revision: "d6258581ab29223c6e6666e601064f9473448e53"
+      tag:      "v0.1.44",
+      revision: "5be1d7da83e0b88fb03ba45aef2ba08f054eb12d"
   license "MIT"
 
   livecheck do
@@ -13,8 +13,8 @@ class Rexume < Formula
   end
 
   bottle do
-    root_url "https://github.com/Entwining/homebrew-tap/releases/download/rexume-0.1.43"
-    sha256 cellar: :any_skip_relocation, arm64_sequoia: "05148232c56f49b23f078065a2ac64954868e199b3614be57305bdb568a19fc0"
+    root_url "https://github.com/Entwining/homebrew-tap/releases/download/rexume-0.1.44"
+    sha256 cellar: :any_skip_relocation, arm64_sequoia: "e741fc7251df5ad147b39621db80fb60b81f13a3cc95f1bde9097fec3e6432fa"
   end
 
   depends_on "cargo-about" => :build
