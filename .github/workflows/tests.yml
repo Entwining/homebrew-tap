@@ -27,7 +27,7 @@ jobs:
     steps:
       - name: Set up Homebrew
         id: set-up-homebrew
-        uses: Homebrew/actions/setup-homebrew@2026.11.23.1
+        uses: Homebrew/actions/setup-homebrew@2026.12.14.1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -60,7 +60,7 @@ jobs:
     steps:
       - name: Set up Homebrew
         id: set-up-homebrew
-        uses: Homebrew/actions/setup-homebrew@2026.11.23.1
+        uses: Homebrew/actions/setup-homebrew@2026.12.14.1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -132,7 +132,7 @@ jobs:
     steps:
       - name: Set up Homebrew
         id: set-up-homebrew
-        uses: Homebrew/actions/setup-homebrew@2026.11.23.1
+        uses: Homebrew/actions/setup-homebrew@2026.12.14.1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -189,7 +189,7 @@ jobs:
     steps:
       - name: Set up Homebrew
         id: set-up-homebrew
-        uses: Homebrew/actions/setup-homebrew@2026.11.23.1
+        uses: Homebrew/actions/setup-homebrew@2026.12.14.1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -221,7 +221,7 @@ jobs:
     steps:
       - name: Set up Homebrew
         id: set-up-homebrew
-        uses: Homebrew/actions/setup-homebrew@2026.11.23.1
+        uses: Homebrew/actions/setup-homebrew@2026.12.14.1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
