@@ -2,8 +2,8 @@ class AgentGuard < Formula
   desc "Blocks agent filesystem scans and protected credential reads"
   homepage "https://github.com/Entwining/agent-guard"
   url "https://github.com/Entwining/agent-guard.git",
-      tag:      "v0.8.30",
-      revision: "1cb6e769ce0736112aba7cfc7e77ddf03861eb76"
+      tag:      "v0.8.31",
+      revision: "563ddf27f3f027ceec9e51fbe45b1f64cf8877db"
   license "MIT"
 
   livecheck do
