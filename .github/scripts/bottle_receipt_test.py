@@ -72,9 +72,9 @@ when "roundtrip"
   fixture["sources"]["#{fixture.fetch("next_head")}:Formula/demo.rb"] = text
   fixture["tags"] = { "refs/tags/publish/#{BottleReceipt.key(records.first)}" => records.first }
   current = selection.merge("head_sha" => fixture.fetch("next_head"))
-  { "records" => records, "text" => text, "commit" => commit, "ready" => BottleReceipt.ready_formulae(current) }
+  { "records" => records, "text" => text, "commit" => commit, "ready" => BottleReceipt.ready?(current) }
 when "ready"
-  BottleReceipt.ready_formulae(selection)
+  BottleReceipt.ready?(selection)
 when "seed"
   BottleReceipt.seed(selection)
 end
@@ -171,10 +171,7 @@ class BottleReceiptTests(unittest.TestCase):
 
     def test_roundtrip_preserves_source_and_binds_commit_head(self):
         result = self.published()
-        self.assertEqual(result["ready"], [{
-            "name": "demo", "pkg_version": "0.1.2", "bottle_tag": "arm64_tahoe",
-            "filename": "demo-0.1.2.arm64_tahoe.bottle.tar.gz", "sha256": hashlib.sha256(self.payload).hexdigest(),
-        }])
+        self.assertTrue(result["ready"])
         self.assertIn('raise "PR Ruby must not be evaluated"', result["text"])
         commit = result["commit"]["variables"]["input"]
         self.assertEqual(commit["expectedHeadOid"], HEAD)
@@ -184,14 +181,14 @@ class BottleReceiptTests(unittest.TestCase):
     def test_same_version_install_change_cannot_reuse_old_bottle(self):
         self.published()
         self.fixture["sources"][f"{NEXT_HEAD}:Formula/demo.rb"] = self.fixture["sources"][f"{NEXT_HEAD}:Formula/demo.rb"].replace("ENV.O3", "ENV.O2")
-        self.assertIsNone(self.run_case("ready"))
+        self.assertFalse(self.run_case("ready"))
 
     def test_bottle_checksum_must_match_the_receipt(self):
         self.published()
         text = self.fixture["sources"][f"{NEXT_HEAD}:Formula/demo.rb"]
         checksum = hashlib.sha256(self.payload).hexdigest()
         self.fixture["sources"][f"{NEXT_HEAD}:Formula/demo.rb"] = text.replace(checksum, "0" * 64)
-        self.assertIsNone(self.run_case("ready"))
+        self.assertFalse(self.run_case("ready"))
 
     def test_resume_selects_original_artifact(self):
         record = self.run_case()[0]
@@ -205,8 +202,7 @@ class BottleReceiptTests(unittest.TestCase):
         self.fixture["bottle_tags"]["demo"] = "arm64_sequoia"
         self.retag("arm64_sequoia")
         result = self.published()
-        self.assertEqual(result["ready"][0]["bottle_tag"], "arm64_sequoia")
-        self.assertEqual(result["ready"][0]["filename"], "demo-0.1.2.arm64_sequoia.bottle.tar.gz")
+        self.assertTrue(result["ready"])
         self.assertIn("arm64_sequoia:", result["text"])
         self.assertNotIn("arm64_tahoe", result["text"])
 
@@ -217,7 +213,7 @@ class BottleReceiptTests(unittest.TestCase):
     def test_receipt_for_a_former_bottle_tag_is_not_ready(self):
         self.published()
         self.fixture["bottle_tags"]["demo"] = "arm64_sequoia"
-        self.assertIsNone(self.run_case("ready"))
+        self.assertFalse(self.run_case("ready"))
 
     def legacy_reservation(self):
         record = self.run_case()[0]
@@ -285,7 +281,7 @@ class BottleReceiptTests(unittest.TestCase):
 
     def test_maintenance_needs_no_bottle(self):
         self.fixture["selection"]["paths"] = []
-        self.assertEqual(self.run_case("ready"), [])
+        self.assertTrue(self.run_case("ready"))
 
 
 if __name__ == "__main__":

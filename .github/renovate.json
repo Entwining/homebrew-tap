@@ -16,13 +16,6 @@
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["Homebrew/actions"],
       "versioning": "loose"
-    },
-    {
-      "description": "test-bot runs cache and artifact upload on pull requests, so their majors merge once checks pass. Release-only actions and runners require separate validation.",
-      "matchPackageNames": ["actions/cache", "actions/upload-artifact"],
-      "matchUpdateTypes": ["major"],
-      "groupName": "CI major updates",
-      "automerge": true
     }
   ]
 }
