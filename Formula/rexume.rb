@@ -5,6 +5,7 @@ class Rexume < Formula
       tag:      "v0.1.45",
       revision: "911c51b43f636dc1b3a606e50a16338b688c9bd8"
   license "MIT"
+  revision 1
 
   livecheck do
     url :stable

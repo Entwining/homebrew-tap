@@ -1,3 +1,4 @@
+# Rehearses the audit job.
 cask "maskey" do
   version "0.0.16"
   sha256 "b1b108739e6e62202a4221c1051151f4bc790c1f5b2ee969fe20e1ea786cdd25"

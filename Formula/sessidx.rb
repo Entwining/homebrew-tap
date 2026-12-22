@@ -5,6 +5,7 @@ class Sessidx < Formula
       tag:      "v0.0.25",
       revision: "598a380ec9fdfd1b5a7e90092a216b48596db76c"
   license "MIT"
+  revision 1
 
   livecheck do
     url :stable
