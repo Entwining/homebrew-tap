@@ -115,18 +115,18 @@ module BottleReceipt
     result
   end
 
-  def ready_formulae(selection)
-    selection.fetch("paths").map do |path|
+  def ready?(selection)
+    selection.fetch("paths").all? do |path|
       text = source(selection.fetch("head_sha"), path)
       ast = Utils::AST::FormulaAST.new(text)
-      return nil unless ast.bottle_block
+      next false unless ast.bottle_block
 
       name = File.basename(path, ".rb")
       version, = recipe(text)
       rebuild = Utils::AST.body_children(ast.bottle_block.body).find { |node| node.send_type? && node.method_name == :rebuild }
       rebuild = rebuild ? Utils::AST.literal_value(rebuild.first_argument) : 0
       record = receipt("publish/#{key("formula" => name, "pkg_version" => version, "rebuild" => rebuild)}")
-      return nil unless record
+      next false unless record
 
       raise "Unexpected receipt schema" if record.fetch("schema") != 1
       raise "Receipt targets another formula" if record.values_at("repository", "formula", "path", "pkg_version",
@@ -140,16 +140,12 @@ module BottleReceipt
         raise "Receipt source fingerprint changed"
       end
 
-      return nil if Digest::SHA256.hexdigest(without_bottle(text)) != record.fetch("source_sha256")
+      next false if Digest::SHA256.hexdigest(without_bottle(text)) != record.fetch("source_sha256")
       # A receipt for another bottle tag predates the formula's current one.
-      return nil if record.fetch("bottles").keys != [BOTTLE_TAGS.fetch(name)]
+      next false if record.fetch("bottles").keys != [BOTTLE_TAGS.fetch(name)]
 
       expected = Utils::AST::FormulaAST.new("class BottleCheck < Formula\n#{bottle_block(record)}end\n").bottle_block
-      return nil if ast.bottle_block != expected
-
-      tag, bottle = record.fetch("bottles").first
-      { "name" => name, "pkg_version" => version, "bottle_tag" => tag,
-        "filename" => bottle.fetch("filename"), "sha256" => bottle.fetch("sha256") }
+      ast.bottle_block == expected
     end
   end
 
@@ -285,10 +281,10 @@ if $PROGRAM_NAME == __FILE__
   when "seed"
     puts JSON.generate(BottleReceipt.seed(selection))
   when "status", "check"
-    formulae = BottleReceipt.ready_formulae(selection)
-    raise "Awaiting source-bound bottles for the changed formulae" if command == "check" && formulae.nil?
+    ready = BottleReceipt.ready?(selection)
+    raise "Awaiting source-bound bottles for the changed formulae" if command == "check" && !ready
 
-    puts JSON.generate("state" => formulae ? "ready" : "prepare", "formulae" => formulae)
+    puts JSON.generate("state" => ready ? "ready" : "prepare")
   when "plan"
     BottleReceipt.write_plan(BottleReceipt.plan(selection, input_path), output_path)
   when "commit"

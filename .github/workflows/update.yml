@@ -29,7 +29,7 @@ jobs:
     concurrency:
       group: update-${{ matrix.formula }}
       cancel-in-progress: false
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/create-github-app-token@v3.4.0
@@ -54,6 +54,7 @@ jobs:
           TAP: ${{ steps.homebrew.outputs.tap-name }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           HOMEBREW_GITHUB_API_TOKEN: ${{ steps.app-token.outputs.token }}
+          HOMEBREW_SIMULATE_MACOS_ON_LINUX: 1
         run: |
           set -euo pipefail
           git checkout --detach origin/main
@@ -82,7 +83,8 @@ jobs:
             exit 0
           fi
           if [[ "$type" == cask ]]; then
-            brew bump-cask-pr --write-only --version="$latest" "$TAP/$FORMULA"
+            # The audit reads the app with macOS tools, so tests.yml runs it on the pull request.
+            brew bump-cask-pr --write-only --no-audit --version="$latest" "$TAP/$FORMULA"
           else
             brew bump-formula-pr --write-only --tag="v$latest" "$TAP/$FORMULA"
           fi

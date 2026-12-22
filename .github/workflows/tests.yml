@@ -1,18 +1,9 @@
 name: brew test-bot
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   merge_group:
     types: [checks_requested]
-  # Bottles a formula whose current version has none; test-bot otherwise bottles only formulae a pull request changes.
-  workflow_dispatch:
-    inputs:
-      formula:
-        description: Formula to bottle, such as entwining/tap/sessidx
-        required: true
 
 permissions: {}
 
@@ -25,9 +16,12 @@ defaults:
   run:
     shell: bash -xeuo pipefail {0}
 
+# macOS runners are scarce. The jobs that need one run only on the pull request, where a job that got
+# no runner can be re-run; in the merge queue it would evict the pull request.
 jobs:
   tap-syntax:
-    runs-on: macos-26
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -37,18 +31,12 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Cache Homebrew Bundler RubyGems
-        uses: actions/cache@v6.1.0
-        with:
-          path: ${{ steps.set-up-homebrew.outputs.gems-path }}
-          key: macos-26-rubygems-${{ steps.set-up-homebrew.outputs.gems-hash }}
-          restore-keys: macos-26-rubygems-
-
-      - run: brew test-bot --only-cleanup-before
-
-      - run: brew test-bot --only-setup
+      # While simulating macOS, `brew style` finds no Linux bottles for its linters and builds them from source.
+      - run: brew install actionlint shellcheck shfmt
 
       - run: brew test-bot --only-tap-syntax
+        env:
+          HOMEBREW_SIMULATE_MACOS_ON_LINUX: 1
 
       - name: Test bottle receipt handling
         working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
@@ -56,17 +44,85 @@ jobs:
           brew install-bundler-gems --add-groups=ast
           python3 -m unittest discover -s .github/scripts -p '*_test.py'
 
-  # Each formula is bottled on the runner of its tag in .github/scripts/bottle_tags.json.
+  # Decides what the macOS jobs have to do. The merge queue gives them nothing: a pull request can enter
+  # it before its own checks report, so there each formula needs a receipt and each cask its audit.
+  receipts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+    outputs:
+      state: ${{ steps.check.outputs.state }}
+      builds: ${{ steps.check.outputs.builds }}
+      casks: ${{ steps.check.outputs.casks }}
+    steps:
+      - name: Set up Homebrew
+        id: set-up-homebrew
+        uses: Homebrew/actions/setup-homebrew@2026.11.23.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compare the changed packages with their receipts and audits
+        id: check
+        working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAP: ${{ steps.set-up-homebrew.outputs.tap-name }}
+          # A pull request is tested as its merge into the base branch.
+          BASE: ${{ github.event.merge_group.base_sha || format('{0}^1', github.sha) }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          changed() {
+            git diff --name-only --no-renames --diff-filter="$2" "$BASE" "$GITHUB_SHA" -- "$1/" |
+              jq -R 'capture("^[^/]+/(?<name>[^/]+)[.]rb$").name // error("Unsupported path: \(.)")' | jq -sc .
+          }
+          formulae=$(changed Formula d)
+          added=$(changed Formula A)
+          casks=$(changed Casks d)
+          builds='[]'
+          brew install-bundler-gems --add-groups=ast
+          git fetch --no-tags origin 'refs/tags/publish/*:refs/tags/publish/*'
+          jq -n --arg repository "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" --argjson formulae "$formulae" \
+            '{repository: $repository, head_sha: $sha, paths: ($formulae | map("Formula/\(.).rb"))}' > "$RUNNER_TEMP/selection.json"
+          if [[ "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            brew ruby .github/scripts/bottle_receipt.rb check "$RUNNER_TEMP/selection.json" > "$RUNNER_TEMP/receipts.json"
+            if [[ "$casks" != '[]' ]]; then
+              pull_request=${QUEUE_REF##*/pr-}
+              head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${pull_request%%-*}" --jq .head.sha)
+              gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?check_name=casks" |
+                jq -e '.check_runs | any(.app.slug == "github-actions" and .conclusion == "success")'
+              casks='[]'
+            fi
+          else
+            brew ruby .github/scripts/bottle_receipt.rb status "$RUNNER_TEMP/selection.json" > "$RUNNER_TEMP/receipts.json"
+            builds=$(jq -c --arg tap "$TAP" --argjson formulae "$formulae" --argjson added "$added" \
+              --slurpfile tags .github/scripts/bottle_tags.json '
+              def full_names: map("\($tap)/\(.)") | join(",");
+              if .state == "ready" then [] else
+                $formulae | group_by($tags[0][.] // error("No bottle tag for \(.)")) | map({
+                  runner: ({arm64_tahoe: "macos-26", arm64_sequoia: "macos-15"}[$tags[0][.[0]]] // error("No build runner for \(.)")),
+                  testing: full_names,
+                  added: (. - (. - $added) | full_names)
+                })
+              end' "$RUNNER_TEMP/receipts.json")
+          fi
+          {
+            echo "state=$(jq -r .state "$RUNNER_TEMP/receipts.json")"
+            echo "builds=$builds"
+            echo "casks=$casks"
+          } >> "$GITHUB_OUTPUT"
+
+  # Builds each changed formula on the runner of its tag in .github/scripts/bottle_tags.json, then installs
+  # and tests its bottle there.
   formulae:
-    if: contains(fromJSON('["pull_request","workflow_dispatch"]'), github.event_name)
+    needs: receipts
+    if: needs.receipts.outputs.builds != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-26
-            bottle-tag: arm64_tahoe
-          - runner: macos-15
-            bottle-tag: arm64_sequoia
+        include: ${{ fromJSON(needs.receipts.outputs.builds) }}
     runs-on: ${{ matrix.runner }}
     permissions:
       actions: read
@@ -80,57 +136,32 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Cache Homebrew Bundler RubyGems
-        uses: actions/cache@v6.1.0
-        with:
-          path: ${{ steps.set-up-homebrew.outputs.gems-path }}
-          key: ${{ matrix.runner }}-rubygems-${{ steps.set-up-homebrew.outputs.gems-hash }}
-          restore-keys: ${{ matrix.runner }}-rubygems-
-
       - run: brew test-bot --only-cleanup-before
 
       - run: brew test-bot --only-setup
 
-      - name: Detect the formulae to test
-        id: detect
+      - run: brew test-bot --only-formulae --testing-formulae="$TESTING" --added-formulae="$ADDED"
         env:
-          FORMULA: ${{ inputs.formula }}
-        run: brew test-bot --only-formulae-detect ${FORMULA:+"$FORMULA"}
-
-      - name: Select the formulae bottled on this runner
-        id: select
-        working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
-        env:
-          TESTING: ${{ steps.detect.outputs.testing_formulae }}
-          ADDED: ${{ steps.detect.outputs.added_formulae }}
-          BOTTLE_TAG: ${{ matrix.bottle-tag }}
-        run: |
-          jq -nr --arg testing "$TESTING" --arg added "$ADDED" --arg tag "$BOTTLE_TAG" \
-            --slurpfile tags .github/scripts/bottle_tags.json '
-            def formulae: split(",") | map(select(. != "")
-              | select(($tags[0][split("/") | last] // error("No bottle tag for \(.)")) == $tag)) | join(",");
-            "testing_formulae=\($testing | formulae)", "added_formulae=\($added | formulae)"
-          ' >> "$GITHUB_OUTPUT"
-
-      - run: brew test-bot --only-formulae --testing-formulae="$TESTING" --added-formulae="$ADDED" --deleted-formulae="$DELETED"
-        if: steps.select.outputs.testing_formulae != '' || steps.detect.outputs.deleted_formulae != ''
-        env:
-          TESTING: ${{ steps.select.outputs.testing_formulae }}
-          ADDED: ${{ steps.select.outputs.added_formulae }}
-          DELETED: ${{ steps.detect.outputs.deleted_formulae }}
+          TESTING: ${{ matrix.testing }}
+          ADDED: ${{ matrix.added }}
 
       - name: Merge and audit candidate bottle metadata
         env:
           TAP: ${{ steps.set-up-homebrew.outputs.tap-name }}
           HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          shopt -s nullglob
           bottles=( ./*.bottle.json )
-          if (( ${#bottles[@]} == 0 )); then exit 0; fi
           brew bottle --merge --write --no-commit --no-all-checks "${bottles[@]}"
           while IFS= read -r formula; do
             brew audit --formula --skip-style "$TAP/$formula"
           done < <(jq -r '.[].formula.name' "${bottles[@]}" | sort -u)
+
+      # test-bot pours the bottle by path, which does not show that Homebrew selects it.
+      - name: Install the bottles by name
+        env:
+          REPOSITORY: ${{ steps.set-up-homebrew.outputs.repository-path }}
+          TESTING: ${{ matrix.testing }}
+        run: bash -x "$REPOSITORY/.github/scripts/install-bottles.sh" "$TESTING"
 
       # Re-running only the failed jobs keeps the other runner's upload, so the name has no attempt.
       - name: Upload bottles as artifact
@@ -141,25 +172,92 @@ jobs:
           path: '*.bottle.*'
           overwrite: true
 
-  # The required check. It runs after failed or cancelled jobs too, so a skipped needed job cannot pass it.
+  # Users on later macOS versions install an arm64_sequoia bottle too. This runs before publication,
+  # because the publisher accepts only a run in which it passed.
+  install:
+    needs: [receipts, formulae]
+    if: contains(needs.receipts.outputs.builds, '"macos-15"')
+    strategy:
+      fail-fast: false
+      matrix:
+        # An expression, because actionlint does not know xcode-27, GitHub's macOS 27 image.
+        runner: ${{ fromJSON('["macos-26", "xcode-27"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Set up Homebrew
+        id: set-up-homebrew
+        uses: Homebrew/actions/setup-homebrew@2026.11.23.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: bottles_macos-15
+          path: ${{ runner.temp }}/bottles
+          digest-mismatch: error
+
+      - name: Install the bottles by name
+        env:
+          BUILDS: ${{ needs.receipts.outputs.builds }}
+          REPOSITORY: ${{ steps.set-up-homebrew.outputs.repository-path }}
+        run: |
+          brew --version
+          sw_vers
+          cd "$RUNNER_TEMP/bottles"
+          brew bottle --merge --write --no-commit --no-all-checks ./*.bottle.json
+          bash -x "$REPOSITORY/.github/scripts/install-bottles.sh" "$(jq -r '.[] | select(.runner == "macos-15").testing' <<< "$BUILDS")"
+
+  # update.yml bumps a cask on Linux without its audit, which reads the app with macOS tools.
+  casks:
+    needs: receipts
+    if: needs.receipts.outputs.casks != '[]'
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Set up Homebrew
+        id: set-up-homebrew
+        uses: Homebrew/actions/setup-homebrew@2026.11.23.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Audit the apps the casks install
+        env:
+          TAP: ${{ steps.set-up-homebrew.outputs.tap-name }}
+          CASKS: ${{ needs.receipts.outputs.casks }}
+        run: |
+          while IFS= read -r cask; do
+            brew audit --cask --online "$TAP/$cask"
+          done < <(jq -r '.[]' <<< "$CASKS")
+
+  # A required check. It runs after failed or cancelled jobs too, so a skipped needed job cannot pass it.
   test-bot:
-    needs: [tap-syntax, formulae]
+    needs: [tap-syntax, receipts, formulae, install, casks]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {}
     steps:
-      - name: Require the syntax checks and bottle builds
+      - name: Require the syntax checks, bottles and cask audits
         env:
           TAP_SYNTAX: ${{ needs.tap-syntax.result }}
+          BUILDS: ${{ needs.receipts.outputs.builds }}
           FORMULAE: ${{ needs.formulae.result }}
-          BUILDS: ${{ contains(fromJSON('["pull_request","workflow_dispatch"]'), github.event_name) }}
+          INSTALL: ${{ needs.install.result }}
+          CASKS: ${{ needs.receipts.outputs.casks }}
+          AUDIT: ${{ needs.casks.result }}
         run: |
           [[ "$TAP_SYNTAX" == success ]]
-          [[ "$FORMULAE" == success || ("$BUILDS" == false && "$FORMULAE" == skipped) ]]
+          [[ "$FORMULAE" == success || ("$FORMULAE" == skipped && "$BUILDS" == '[]') ]]
+          [[ "$INSTALL" == success || ("$INSTALL" == skipped && "$BUILDS" != *'"macos-15"'*) ]]
+          [[ "$AUDIT" == success || ("$AUDIT" == skipped && "$CASKS" == '[]') ]]
 
       - uses: actions/download-artifact@v8.0.2
-        if: contains(fromJSON('["pull_request","workflow_dispatch"]'), github.event_name)
+        if: needs.formulae.result == 'success'
         with:
           pattern: bottles_*
           path: ${{ runner.temp }}/bottles
@@ -168,8 +266,22 @@ jobs:
 
       # publish.yml takes one artifact per build attempt.
       - name: Upload the build's bottles as one artifact
-        if: contains(fromJSON('["pull_request","workflow_dispatch"]'), github.event_name)
+        if: needs.formulae.result == 'success'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: bottles-${{ github.run_attempt }}
           path: ${{ runner.temp }}/bottles/*.bottle.*
+
+  # A required check. A head whose bottles are still to be published skips it, which GitHub counts as
+  # passing; `receipts` keeps such a head from passing the merge queue.
+  bottle-ready:
+    needs: receipts
+    if: always() && needs.receipts.outputs.state != 'prepare'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require the receipts
+        env:
+          RECEIPTS: ${{ needs.receipts.result }}
+        run: '[[ "$RECEIPTS" == success ]]'
