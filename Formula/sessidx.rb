@@ -2,8 +2,8 @@ class Sessidx < Formula
   desc "Index local coding agent session logs for lookup and counts"
   homepage "https://github.com/Entwining/sessidx"
   url "https://github.com/Entwining/sessidx.git",
-      tag:      "v0.0.27",
-      revision: "801d64fdc8753a76e46aada6c5606303fec83d3f"
+      tag:      "v0.0.28",
+      revision: "54803f019a66fc1649512b41d6d12f4f5bc58aa3"
   license "MIT"
 
   livecheck do
@@ -35,7 +35,9 @@ class Sessidx < Formula
     (testpath/"codex/session.jsonl").write <<~JSON
       {"type":"response_item","timestamp":"2026-10-01T00:00:00Z","payload":{"type":"message","id":"m1","role":"user","content":[{"type":"input_text","text":"brewneedle"}]}}
     JSON
-    output = shell_output("#{bin}/sessidx --db #{testpath}/index.db --root codex=#{testpath}/codex search brewneedle")
+    output = shell_output(
+      "#{bin}/sessidx --db #{testpath}/index.db --root codex=#{testpath}/codex search --json brewneedle",
+    )
     assert_match '"type":"session"', output
   end
 end
