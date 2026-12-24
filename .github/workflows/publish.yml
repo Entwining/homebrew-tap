@@ -240,34 +240,16 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
-      checks: read
       pull-requests: read
     steps:
       - name: Resume open release pull requests
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # GitHub cancels a macOS job that no runner acquired. Unless anything else failed, run those jobs again.
-          rerun_unacquired() {
-            local run jobs job
-            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?event=pull_request&head_sha=$1&per_page=1" \
-              --jq '.workflow_runs[] | select(.status == "completed" and .conclusion != "success" and .run_attempt < 5) | .id')
-            if [[ -z "$run" ]]; then return; fi
-            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '
-              [.jobs[] | select(IN(.conclusion; "success", "skipped") or .name == "test-bot" | not)]
-              | if all(.conclusion == "cancelled" and .steps == []) then .[].id else empty end')
-            if [[ -z "$jobs" ]]; then return; fi
-            for job in $jobs; do
-              gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" |
-                jq -e 'any(.message | contains("was not acquired by Runner"))' > /dev/null || return 0
-            done
-            gh run rerun "$run" --repo "$GITHUB_REPOSITORY" --failed
-          }
           gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 \
             --json number,headRefName,headRefOid,isCrossRepository,isDraft \
             --jq '.[] | select(.isCrossRepository == false and .isDraft == false and (.headRefName | startswith("bump-"))) | [.number, .headRefOid] | @tsv' \
             > "$RUNNER_TEMP/pull-requests.tsv"
           while IFS=$'\t' read -r number sha; do
             gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" -f "pull_request=$number" -f "head_sha=$sha"
-            rerun_unacquired "$sha"
           done < "$RUNNER_TEMP/pull-requests.tsv"
