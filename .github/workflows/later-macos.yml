@@ -1,0 +1,75 @@
+name: Later macOS versions
+
+# Users on macOS 26 and 27 install the arm64_sequoia bottles, which tests.yml builds and tests on macOS 15.
+# Homebrew and macOS decide whether they can, not each release, so this checks the published bottles weekly.
+on:
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/later-macos.yml]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash -xeuo pipefail {0}
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        # An expression, because actionlint does not know xcode-27, GitHub's macOS 27 image.
+        runner: ${{ fromJSON('["macos-26", "xcode-27"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Set up Homebrew
+        id: set-up-homebrew
+        uses: Homebrew/actions/setup-homebrew@2026.12.14.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install the published bottles
+        working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
+        env:
+          TAP: ${{ steps.set-up-homebrew.outputs.tap-name }}
+        run: |
+          brew --version
+          sw_vers
+          jq -r 'to_entries[] | select(.value == "arm64_sequoia").key' .github/scripts/bottle_tags.json > "$RUNNER_TEMP/formulae"
+          test -s "$RUNNER_TEMP/formulae"
+          while IFS= read -r formula; do
+            brew install --formula "$TAP/$formula"
+            brew info --json=v2 --formula "$TAP/$formula" |
+              jq -e '.formulae[0].installed | length == 1 and .[0].poured_from_bottle == true'
+            jq -e '.built_on.os_version | startswith("macOS 15")' "$(brew --prefix "$TAP/$formula")/INSTALL_RECEIPT.json"
+            brew test "$TAP/$formula"
+          done < "$RUNNER_TEMP/formulae"
+
+  # Nobody watches a scheduled run. A job that got no runner is not a failure, and rerun-unacquired.yml runs it again.
+  report:
+    needs: install
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.install.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue, or add to the open one
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Published bottles do not install on a later macOS version
+          BODY: "[The weekly check](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) could not install or test a published arm64_sequoia bottle on macOS 26 or 27."
+        run: |
+          number=$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title \
+            --jq '[.[] | select(.title == env.TITLE).number][0] // empty')
+          if [[ -n "$number" ]]; then
+            gh issue comment "$number" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
