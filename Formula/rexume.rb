@@ -2,8 +2,8 @@ class Rexume < Formula
   desc "Reopen agent conversations in restored Rex panes and return worker results"
   homepage "https://github.com/Entwining/rexume"
   url "https://github.com/Entwining/rexume.git",
-      tag:      "v0.1.51",
-      revision: "f698333df5c56e6b012c4a9eb8b990ddaac54c56"
+      tag:      "v0.1.52",
+      revision: "7232d1be5f0b1331f34b1148b90f442657f4e60e"
   license "MIT"
 
   livecheck do
