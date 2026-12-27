@@ -13,8 +13,8 @@ class AgentGuard < Formula
   end
 
   bottle do
-    root_url "https://github.com/Entwining/homebrew-tap/releases/download/agent-guard-0.8.35"
-    sha256 cellar: :any_skip_relocation, arm64_tahoe: "abb8d84ffe0e5b37c2c4edf8b30b735d80a90ff0ff47a08b5938c8716dffa9bc"
+    root_url "https://github.com/Entwining/homebrew-tap/releases/download/agent-guard-0.8.36"
+    sha256 cellar: :any_skip_relocation, arm64_tahoe: "e735e009896e228f46a5cc65f279fba067bcf86b74797f1b71a67ff046f766b6"
   end
 
   depends_on "cargo-about" => :build
