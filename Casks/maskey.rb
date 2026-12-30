@@ -1,6 +1,6 @@
 cask "maskey" do
-  version "0.0.16"
-  sha256 "b1b108739e6e62202a4221c1051151f4bc790c1f5b2ee969fe20e1ea786cdd25"
+  version "0.0.17"
+  sha256 "17afa36d8a2602a1ab699e403abf409bd4456220240c82c1c465617d876a31f1"
 
   url "https://github.com/Entwining/maskey/releases/download/v#{version}/maskey-#{version}-darwin-arm64.tar.gz"
   name "Maskey"
