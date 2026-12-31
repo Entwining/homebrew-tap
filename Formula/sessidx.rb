@@ -13,8 +13,8 @@ class Sessidx < Formula
   end
 
   bottle do
-    root_url "https://github.com/Entwining/homebrew-tap/releases/download/sessidx-0.0.30"
-    sha256 cellar: :any_skip_relocation, arm64_tahoe: "15f4a906988149c9537828ac9c6cb0398295515377e17989d274e46d611a0482"
+    root_url "https://github.com/Entwining/homebrew-tap/releases/download/sessidx-0.0.31"
+    sha256 cellar: :any_skip_relocation, arm64_tahoe: "69b1e17a5f292812ea876f9e5fd4b6938792f1b5678cf82468abc6faa757b956"
   end
 
   depends_on "cargo-about" => :build
